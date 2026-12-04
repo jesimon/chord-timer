@@ -1,0 +1,14 @@
+{
+  "name": "Chord Timer",
+  "short_name": "Chord Timer",
+  "description": "Line up a chord chart's chords with the lyrics the way the artist plays the song.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2448d8",
+  "icons": [
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

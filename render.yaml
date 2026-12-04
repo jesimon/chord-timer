@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: chord-timer
+    runtime: static
+    buildCommand: ""
+    staticPublishPath: .
+    headers:
+      - path: /data/*
+        name: Cache-Control
+        value: no-cache
+      - path: /*.html
+        name: Cache-Control
+        value: no-cache
+      - path: /core.js
+        name: Cache-Control
+        value: no-cache

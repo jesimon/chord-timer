@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chord Timer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#2448d8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm rehearsal tool, practical and direct.
+   IDEA: a lead sheet on a music stand: chords riding above the words.
+   PICTURE: the live sheet itself, with chord chips you can nudge.
+   COLOUR and TYPE: white paper, deep ink, OnSong-ish chord blue, one coral for "now". Figtree + Plex Mono.
+   LAYOUT: one column, three steps, a sticky player bar. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121019);--ink:light-dark(#15121c,#efedf5);--mute:light-dark(#646070,#a7a3b4);--line:light-dark(#e6e3ec,#2b2836);--panel:light-dark(#f6f5f9,#1b1824);--chord:light-dark(#2448d8,#8fa6ff);--hot:#ff5a3c;--warn:light-dark(#b86a00,#ffb547)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:920px;margin:0 auto;padding:0 max(4vw,16px)}
+h1,h2{line-height:1.08;margin:0;text-wrap:balance}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--chord);outline-offset:2px}
+button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+.muted{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:28px 0 8px}
+header h1{font-size:clamp(32px,5vw,44px);font-weight:800;letter-spacing:-.01em}
+header p{margin:8px 0 0;max-width:62ch}
+.step{border-top:1px solid var(--line);padding:26px 0}
+.step h2{font-size:22px;font-weight:800;display:flex;gap:10px;align-items:baseline}
+.step h2 span{color:var(--chord)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+.drop{display:flex;align-items:center;gap:14px;border:2px dashed var(--line);border-radius:14px;padding:16px;margin-top:14px;cursor:pointer}
+.drop.has{border-style:solid;border-color:var(--chord)}
+.drop b{font-weight:600}
+textarea{width:100%;min-height:240px;margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font:15px/1.45 "IBM Plex Mono",ui-monospace,monospace;resize:vertical}
+.small{font-size:14px}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;flex:1 1 160px}
+.bar i{display:block;height:100%;width:0;background:var(--chord)}
+.facts{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:14px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:16px 22px;margin-top:16px}
+.facts>div>span{display:block}
+.facts div b{display:block;font-size:24px;line-height:1.15}
+.facts .row{grid-column:1/-1}
+label.inl{display:flex;gap:8px;align-items:center}
+select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 10px}
+</style>
+<div class="wrap">
+<header>
+  <h1>Chord Timer</h1>
+  <p class="muted">Line up your chart's chords with the words the way the artist actually plays it. Upload the recording, paste your chart, tap along to the lines, then copy the corrected chords-over-lyrics chart into OnSong.</p>
+</header>
+
+<section class="step" id="s1">
+  <h2><span>1</span> The song</h2>
+  <label class="drop" id="drop" for="file">
+    <input type="file" id="file" accept="audio/*,.mp3,.m4a,.wav" hidden>
+    <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="none" stroke="currentColor" stroke-opacity=".25"/><path d="M16 27a3.5 3.5 0 1 1-3.5-3.5c.9 0 1.7.3 2.3.8V12l12-3v14a3.5 3.5 0 1 1-2-3.2V13.6l-8 2V27z" fill="currentColor"/></svg>
+    <div><b id="fname">Choose or drop the artist's recording</b><div class="muted small" id="fmeta">MP3, M4A or WAV. It stays on your device.</div></div>
+  </label>
+  <p class="small muted" style="margin:16px 0 0">Paste your chart below, as chords above the lyrics or as ChordPro (<code>[G]word</code>). Write every repeat out in full and keep the chords in the order the artist plays them. The sample below is a placeholder.</p>
+  <textarea id="chart" spellcheck="false"></textarea>
+  <div class="row">
+    <button class="primary" id="analyze" disabled>Analyze the recording</button>
+    <div class="bar" id="pbar" hidden><i></i></div>
+    <span class="small muted" id="astatus"></span>
+    <button id="reset" class="small" style="margin-left:auto">Start a new song</button>
+  </div>
+  <div class="facts" id="facts" hidden>
+    <div><span class="muted small">Tempo</span><b id="bpm">–</b><span class="small muted" id="bpmd"></span></div>
+    <div><span class="muted small">Piano rhythm</span><b id="rhy">–</b><span class="small muted" id="rhyd"></span></div>
+    <div><span class="muted small">Time and feel</span><b id="ts">–</b><span class="small muted" id="tsd"></span></div>
+    <div><span class="muted small">Your chart vs. recording</span><b id="shift">–</b></div>
+    <div class="row" style="margin:0">
+      <label class="inl small">Tempo <input id="bpmIn" type="number" min="30" max="300" step="1" placeholder="Auto" inputmode="numeric" style="width:84px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 8px"> BPM</label>
+      <label class="inl small">Piano rhythm <select id="rhySel"><option value="auto">Suggested</option><option value="none">No percussion</option><option>8 Beat</option><option>16 Beat</option><option>Shuffle 1</option><option>Shuffle 2</option><option>Shuffle 3</option><option>Gospel</option><option>8 Beat Ballad</option><option>6/8 Slow Rock</option><option>Fast Jazz</option><option>Slow Jazz</option><option>Swing</option><option>Jazz Waltz</option><option>Samba</option><option>Bossa Nova</option><option>Rumba</option><option>Salsa</option><option>Kids Pop</option><option>6/8 March</option><option>Christmas Swing</option><option>Christmas 3/4</option></select></label>
+      <label class="inl small">Time and feel <select id="tsSel"><option value="auto">Detected</option><option value="4/4|straight">4/4, straight</option><option value="4/4|swing">4/4, swung (shuffle)</option><option value="4/4|16th">4/4, sixteenth-note feel</option><option value="3/4|straight">3/4, straight</option><option value="3/4|swing">3/4, swung</option><option value="6/8|compound">6/8</option><option value="12/8|compound">12/8</option><option value="2/4|straight">2/4</option><option value="2/2|straight">2/2 (cut time)</option></select></label>
+    </div>
+    <div class="row" style="margin:0">
+      <label class="inl small">Tempo feel <select id="tf"><option value="1">As detected</option><option value="0.5">Half time</option><option value="2">Double time</option></select></label>
+      <label class="inl small">Percussion <select id="perc"><option value="auto">Auto-detect</option><option value="yes">Has drums</option><option value="no">None</option></select></label>
+      <label class="inl small">Shortest chord <select id="md"><option value="1">½ beat</option><option value="2" selected>1 beat</option><option value="4">2 beats</option></select></label>
+    </div>
+  </div>
+</section>
+
+<style>
+.player{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgb(0 0 0/.06)}
+.pin{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:8px;padding-bottom:8px}
+body.hasplayer{padding-bottom:132px}
+.player .time{font:600 15px "IBM Plex Mono",monospace;white-space:nowrap;min-width:110px}
+.seek{flex:1 1 200px;height:44px;display:flex;align-items:center;cursor:pointer}
+.seek div{height:6px;width:100%;background:var(--line);border-radius:3px;position:relative}
+.seek i{position:absolute;left:0;top:0;bottom:0;background:var(--chord);border-radius:3px}
+.tapcard{margin-top:16px;border-radius:16px;background:var(--panel);padding:16px 20px;display:grid;gap:10px;position:sticky;top:0;z-index:4;box-shadow:0 0 0 8px var(--bg)}
+.now{font-size:clamp(20px,3.2vw,28px);font-weight:600;line-height:1.25}
+.next{color:var(--mute)}
+.hold{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;min-height:96px;font-size:20px;font-weight:800;background:var(--hot);border:0;color:#fff;border-radius:14px;touch-action:none;user-select:none;-webkit-user-select:none}
+.hold.down{filter:brightness(.85);transform:scale(.99)}
+.lines{margin-top:16px;display:grid;gap:2px;max-height:min(46vh,360px);overflow-y:auto;position:relative;scroll-behavior:smooth;align-content:start}
+.lines div.done{opacity:.45}
+.lines div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;padding:6px 8px;border-radius:8px;cursor:pointer}
+.lines div:hover{background:var(--panel)}
+.lines div.cur{outline:2px solid var(--hot)}
+.lines code{white-space:nowrap;color:var(--mute);font-size:14px}
+.auto{margin-top:16px;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.auto summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center}
+.clist{margin-top:16px;display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start;max-height:min(40vh,300px);overflow-y:auto;position:relative;scroll-behavior:smooth}
+.clist button{min-height:44px;padding:2px 10px;font:600 14px "IBM Plex Mono",monospace;display:grid;line-height:1.2;text-align:left}
+.clist button small{font-weight:400;color:var(--mute);font-size:12px}
+.clist button.t{border-color:var(--chord)}
+.clist button.cur{outline:2px solid var(--hot)}
+</style>
+<section class="step" id="s2" hidden>
+  <h2><span>2</span> Tap along to the lyric lines</h2>
+  <p class="muted small" style="margin:8px 0 0">Press play. <b>Hold</b> the button (or the space bar) while each line is being sung, from its first word until its last. A slower speed makes it easier to be accurate. Made a mistake? Press Backspace to undo, or click a line below to redo from there.</p>
+  <audio id="audio" preload="auto"></audio>
+  <div class="tapcard">
+    <div class="small muted" id="tapcount"></div>
+    <div class="now" id="nowline"></div>
+    <div class="next small" id="nextline"></div>
+    <button class="hold" id="hold">Hold while this line is sung</button>
+    <div class="row" style="margin:0">
+      <button id="undo">Undo last line</button>
+      <button id="skip">Skip line</button>
+      <label class="inl small">Tap timing correction <input type="range" id="off" min="-0.3" max="0.3" step="0.02" value="0"> <span id="offv">0.00s</span></label>
+    </div>
+  </div>
+  <details class="auto" id="autobox">
+    <summary>Skip the tapping: fill in timings automatically</summary>
+    <p class="small muted">Paste the codes Claude gives you: <code>CTL1</code> fills in when each lyric line is sung, <code>CTC1</code> times each chord change, and <code>CTB1</code> places the bar lines on the recording's downbeats, and <code>CTW1</code> gives the time of every word. You can paste one, two or all three at once. A transcript export with timestamps (SRT or VTT, for example from Pepys) also works for the lyric lines. Anything left blank you can still tap by hand.</p>
+    <textarea id="autotxt" spellcheck="false" style="min-height:90px" placeholder="CTL1 n=27 3.90-7.74 9.60-13.22 …"></textarea>
+    <div class="row"><button class="primary" id="autogo">Fill in timings</button><button id="autoundo" hidden>Undo fill</button><span class="small muted" id="autostatus"></span></div>
+  </details>
+  <div class="lines" id="lines"></div>
+  <div class="row"><button class="primary" id="build" disabled>Line up the chords</button><span class="small muted" id="bstatus"></span></div>
+</section>
+
+<style>
+.sheet{margin-top:16px;font:17px/1.3 "IBM Plex Mono",ui-monospace,monospace;overflow-x:auto;padding-bottom:6px}
+.ln{display:flex;gap:10px;align-items:flex-end;padding:3px 0}
+.ln .pl{flex:none;min-height:34px;width:34px;padding:0;border-radius:8px;font-size:12px}
+.ln .txt{white-space:pre;line-height:1.3}
+.hdr{font:800 15px Figtree,sans-serif;margin:14px 0 2px;color:var(--mute)}
+.w{display:inline-flex;flex-direction:column;vertical-align:bottom}
+.w .c{height:1.5em;display:flex;gap:4px;white-space:nowrap}
+.bl{font:400 15px "IBM Plex Mono",monospace;color:var(--mute);line-height:1.4}
+.chip{font:600 15px "IBM Plex Mono",monospace;color:var(--chord);background:none;border:0;border-radius:6px;padding:0 3px;min-height:0;line-height:1.4;cursor:pointer}
+.chip.chk{outline:1.5px dashed var(--warn)}
+.chip.note{outline:2px solid var(--warn)}
+.notes{margin-top:14px;padding:12px 16px;border-radius:12px;background:var(--panel);font-size:15px}
+.notes ul{margin:6px 0 0;padding-left:20px}
+.notes li{margin:2px 0}
+.chip.sel{background:var(--chord);color:var(--bg)}
+.chip.on{background:var(--hot);color:#fff}
+.nudge{padding:10px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+pre{background:var(--panel);border-radius:12px;padding:14px;font:14px/1.45 "IBM Plex Mono",monospace;overflow-x:auto;margin:12px 0 0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+</style>
+<section class="step" id="s3" hidden>
+  <h2><span>3</span> Check it, nudge it, copy it</h2>
+  <p class="muted small" style="margin:8px 0 0">Press ▶ beside a line to hear it with the chords lighting up as they change. Click a chord, then use ◀ ▶ (or the arrow keys) to move it. Each press moves it half a step: onto a word, or into the gap between words (the words spread apart to make room). Bar lines (¦) mark where each bar starts; if they look one beat off, use Move bar lines. Chords with a <span style="outline:1.5px dashed var(--warn);padding:0 4px;border-radius:4px">dashed outline</span> were hard to hear in the recording, so check those first.</p>
+  <div class="row small">
+    <label class="inl"><input type="checkbox" id="showbars" checked style="width:20px;height:20px"> Bar lines</label>
+    <label class="inl">Bar symbol <select id="bsym"><option>¦</option><option>┃</option><option>‖</option><option>|</option></select></label>
+    <label class="inl">Beats per bar <select id="bpb"><option value="0">Auto</option><option>2</option><option>3</option><option>4</option><option>6</option><option>8</option><option>12</option></select></label>
+    <label class="inl">Repeated chords <select id="reps"><option value="bar" selected>Remove within the same bar</option><option value="keep">Keep all</option><option value="all">Remove all repeats</option></select></label>
+    <span class="inl">Move bar lines <button id="barL" aria-label="Move bar lines one beat earlier">◀</button><button id="barR" aria-label="Move bar lines one beat later">▶</button></span>
+    <span class="muted" id="barinfo"></span>
+  </div>
+  <div id="notes" class="notes" hidden><b>Claude's notes on chords to listen for</b><ul id="notelist"></ul></div>
+  <div class="sheet" id="sheet"></div>
+  <div class="nudge">
+    <button id="left" disabled aria-label="Move chord one word left">◀</button>
+    <button id="right" disabled aria-label="Move chord one word right">▶</button>
+    <span class="small muted" id="selinfo">No chord selected</span>
+  </div>
+  <div class="row">
+    <button class="primary" id="copy">Copy chart</button><span class="small muted" id="cstatus"></span>
+  </div>
+  <pre id="out"></pre>
+</section>
+
+<style>
+#sheet4{max-height:min(50vh,440px);overflow-y:auto;scroll-behavior:smooth;position:relative;margin-top:14px;padding-right:6px}
+.chip.next{outline:2.5px solid var(--hot);outline-offset:1px}
+.chip.tp{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+</style>
+<section class="step" id="s4" hidden>
+  <h2><span>4</span> Fine-tune the chord changes <small class="muted" style="font-size:15px;font-weight:600">optional</small></h2>
+  <p class="muted small" style="margin:8px 0 0">Press Play and <b>tap</b> the button (or the space bar) the moment each chord changes. The chord to tap next has a coral outline. Each tap moves that chord to where you tapped, and you see it move right away. Bar lines follow the song's time signature (every 4 beats in 4/4, 6 in 6/8, and so on) and line up with the chords you tap. Chords you've tapped are underlined. Chords you don't tap keep their detected timing. Backspace undoes. Tapping starts from wherever the song is playing, so you can jump to any part. Click any chord in the chart to redo from there.</p>
+  <div class="tapcard">
+    <div class="small muted" id="ccount"></div>
+    <div class="now"><span id="cnow" style="color:var(--chord);font-size:1.5em"></span> <span class="small muted" id="cnext"></span></div>
+    <button class="hold" id="ctap" style="background:var(--chord)">Tap on the chord change</button>
+    <div class="row" style="margin:0"><button id="cundo">Undo last chord</button><button id="cskip">Skip chord</button><button id="cclear">Clear chord taps</button></div>
+  </div>
+  <div class="sheet" id="sheet4"></div>
+</section>
+<p class="small muted" style="padding:20px 0 40px">How it works: the tool listens for the chord changes in the recording and matches them, in order, to the chords in your chart. Your taps tell it when each line is sung, and it spreads the words across that time by syllables. Everything runs in your browser.</p>
+</div>
+
+  <div class="player" id="player" hidden><div class="wrap pin">
+    <button id="play" aria-label="Play">Play</button>
+    <button id="back" aria-label="Back 5 seconds">−5s</button>
+    <span class="time" id="time">0:00 / 0:00</span>
+    <div class="seek" id="seek"><div><i id="seeki"></i></div></div>
+    <label class="inl small">Speed <select id="rate"><option>100%</option><option>90%</option><option selected>75%</option><option>60%</option><option>50%</option></select></label>
+  </div>
+</div></div>
+<script src="core.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const S = { mode: 'lines', wtimes: {}, csrc: {}, ctaps: {}, cidx: 0, moved: {}, fmt: 'ol', barShift: 0, file: null, an: null, chart: null, aligned: null, taps: {}, order: [], idx: 0, model: null, sel: null, holdT: null, raf: 0 };
+const SAMPLE = `Intro:
+G   D   G   D
+
+Verse 1:
+G          Em          C        D
+Here's a sample line to show the shape
+G          C            D          G
+Paste your own chart over this one
+
+Chorus:
+[C]Chords can be in [G]ChordPro [D]too
+[Am]Every repeat [D]written out in [G]full`;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtT = (t) => { t = Math.max(0, t || 0); const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); };
+const store = { get(k) { try { return JSON.parse(localStorage.getItem('ct.' + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('ct.' + k, JSON.stringify(v)); } catch (e) {} } };
+
+// IndexedDB keeps the recording and its analysis between visits
+const idb = (() => {
+  let dbp;
+  const open = () => dbp || (dbp = new Promise((res, rej) => { try { const r = indexedDB.open('chordtimer', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } }));
+  const tx = async (mode, fn) => { try { const db = await open(); return await new Promise((res) => { const t = db.transaction('kv', mode); const q = fn(t.objectStore('kv')); t.oncomplete = () => res(q && q.result); t.onerror = () => res(null); t.onabort = () => res(null); }); } catch (e) { return null; } };
+  return { get: (k) => tx('readonly', (s) => s.get(k)), set: (k, v) => tx('readwrite', (s) => s.put(v, k)), del: (k) => tx('readwrite', (s) => s.delete(k)) };
+})();
+const sigOf = (f) => f ? f.name + ':' + f.size : '';
+$('chart').value = store.get('chart') || SAMPLE;
+$('chart').addEventListener('input', () => { store.set('chart', $('chart').value); S.aligned = null; });
+
+// ---- file ----
+const audio = $('audio');
+function setFile(f, restoring) {
+  if (!f) return;
+  S.file = f; S.an = null;
+  if (!restoring) { idb.set('audio', { blob: f, name: f.name, type: f.type }); idb.del('analysis'); }
+  $('fname').textContent = f.name;
+  $('fmeta').textContent = (f.size / 1048576).toFixed(1) + ' MB · ready to analyze';
+  $('drop').classList.add('has');
+  audio.src = URL.createObjectURL(f);
+  $('analyze').disabled = false;
+}
+$('file').addEventListener('change', (e) => setFile(e.target.files[0]));
+['dragover', 'drop'].forEach((ev) => $('drop').addEventListener(ev, (e) => { e.preventDefault(); if (ev === 'drop') setFile(e.dataTransfer.files[0]); }));
+
+async function decode(file) {
+  const buf = await file.arrayBuffer();
+  const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const tmp = new Ctx(1, 1, 44100);
+  const ab = await new Promise((res, rej) => { const p = tmp.decodeAudioData(buf, res, rej); if (p && p.then) p.then(res, rej); });
+  const off = new Ctx(1, Math.ceil(ab.duration * 22050), 22050);
+  const src = off.createBufferSource(); src.buffer = ab; src.connect(off.destination); src.start();
+  const r = await off.startRendering();
+  const x = r.getChannelData(0), y = new Float32Array(x.length >> 1);
+  for (let i = 0; i < y.length; i++) y[i] = 0.5 * (x[2 * i] + x[2 * i + 1]);
+  return y;
+}
+
+function prog(p) { $('pbar').hidden = false; $('pbar').firstElementChild.style.width = Math.round(p * 100) + '%'; }
+$('analyze').addEventListener('click', () => runAnalyze(false));
+async function runAnalyze(resuming) {
+  const chart = CT.parseChart($('chart').value);
+  if (!chart.seq.length) { $('astatus').textContent = 'I could not find any chords in the chart. Check the paste.'; return; }
+  S.chart = chart;
+  $('analyze').disabled = true;
+  try {
+    if (!S.an) { const c = await idb.get('analysis'); if (c && c.sig === sigOf(S.file) && c.v === 3) S.an = c.an; }
+    if (!S.an) { $('astatus').textContent = 'Reading the audio…'; prog(0.02); const y = await decode(S.file); $('astatus').textContent = 'Listening for the beat and the chords…'; S.an = await CT.analyze(y, 11025, (p) => prog(0.05 + p * 0.85)); idb.set('analysis', { sig: sigOf(S.file), v: 3, an: S.an }); }
+    runAlign(); prog(1);
+    const n = chart.lines.filter((l) => l.type === 'lyric').length;
+    $('astatus').textContent = `Found ${chart.seq.length} chords and ${n} lyric lines in your chart.`;
+    setupTaps();
+    const nl = S.order.filter((li) => S.taps[li]).length, nc = Object.keys(S.ctaps).length;
+    if (nl) { build.quiet = resuming; build(); build.quiet = false; }
+    if (resuming || nl || nc) $('astatus').textContent = `Picked up where you left off: ${nl} of ${S.order.length} lines and ${nc} chord changes tapped${nl ? ', chart lined up below' : ''}.`;
+  } catch (e) { $('astatus').textContent = 'That file could not be read. Try an MP3 or WAV.'; console.error(e); }
+  $('analyze').disabled = false; $('analyze').textContent = 'Analyze again';
+  if (S.chart) claudeTimings();
+}
+
+function beatsFor(an, f) {
+  const b = an.beats;
+  if (f === 1) return { beats: b, period: an.period };
+  if (f === 2) { const o = []; for (let i = 0; i < b.length; i++) { o.push(b[i]); if (i + 1 < b.length) o.push((b[i] + b[i + 1]) / 2); } return { beats: o, period: an.period / 2 }; }
+  const sc = [0, 0]; b.forEach((t, i) => { sc[i % 2] += an.onset[Math.max(0, Math.round((t - an.off) * an.fr))] || 0; });
+  const ph = sc[1] > sc[0] ? 1 : 0; return { beats: b.filter((_, i) => i % 2 === ph), period: an.period * 2 };
+}
+const isXmas = () => /christmas|xmas|santa|sleigh|jingle|noel|yule|snow|holly/i.test((S.file ? S.file.name : '') + ' ' + $('chart').value);
+function runAlign() {
+  const f = +$('tf').value, bt = beatsFor(S.an, f);
+  const an2 = { ...S.an, beats: bt.beats, period: bt.period };
+  S.beatSec = bt.period / S.an.fr;
+  const segs = CT.segments(an2, 2);
+  S.gridBeats = segs.beats;
+  S.aligned = CT.align(segs, S.chart.seq.map((c) => CT.parseChord(c.sym)), { minDur: +$('md').value });
+  S.rhythm0 = S.rhythm = CT.suggestRhythm(S.an, S.an.beats, isXmas()); S.meterFromChords = false;
+  const felt = S.rhythm.bpm * (f === 1 ? 1 : f);
+  const tempo = CT.describeTempo(S.an, felt);
+  showRhythm();
+  const sh = S.aligned.shift > 6 ? S.aligned.shift - 12 : S.aligned.shift;
+  $('shift').textContent = sh === 0 ? 'Same key' : `Recording is ${Math.abs(sh)} semitone${Math.abs(sh) > 1 ? 's' : ''} ${sh > 0 ? 'higher' : 'lower'}`;
+  $('shift').title = sh === 0 ? '' : 'Your chord names are kept as you wrote them.';
+  calcBars();
+}
+function manualTS() {
+  const v = $('tsSel').value; if (v === 'auto') return null;
+  const [ts, feel] = v.split('|'); return { ts, feel, label: $('tsSel').selectedOptions[0].textContent };
+}
+function showRhythm() {
+  const f = +$('tf').value, felt = S.rhythm.bpm * (f === 1 ? 1 : f);
+  const tempo = CT.describeTempo(S.an, felt);
+  const pv = $('perc').value, perc = pv === 'auto' ? CT.hasPercussion(S.an) : pv === 'yes';
+  $('facts').hidden = false;
+  const manBpm = +$('bpmIn').value;
+  if (manBpm) { $('bpm').textContent = manBpm + ' BPM'; $('bpmd').textContent = `Set by you (detected: ${CT.describeTempo(S.an, S.rhythm.bpm).label})`; }
+  else { $('bpm').textContent = tempo.label; $('bpmd').textContent = tempo.detail || (tempo.steady ? 'Steady throughout' : ''); }
+  if (perc) {
+    $('rhy').textContent = S.rhythm.pick;
+    $('rhyd').textContent = (S.rhythm.alt.length ? 'Also try: ' + S.rhythm.alt.join(', ') + '. ' : '') + S.rhythm.why;
+  } else {
+    $('rhy').textContent = 'No percussion';
+    $('rhyd').textContent = `No drums detected${pv === 'auto' ? ' (change Percussion below if that is wrong)' : ''}. If you add a rhythm anyway, ${S.rhythm.pick} fits best.`;
+  }
+  const man = manualTS();
+  if (man) { $('ts').textContent = man.ts; $('tsd').textContent = man.label + ' · set by you'; }
+  else { $('ts').textContent = S.rhythm.ts + (S.meterFromChords ? ' (from the chord changes)' : ''); $('tsd').textContent = S.rhythm.feel; }
+  const rs = $('rhySel').value;
+  if (rs !== 'auto') { $('rhy').textContent = rs === 'none' ? 'No percussion' : rs; $('rhyd').textContent = `Set by you. Suggested: ${perc ? S.rhythm.pick : 'No percussion'}.`; }
+}
+function calcBars() {
+  const ch = effAligned().chords.filter((c) => !c.skipped);
+  S.bars = CT.findBars(S.gridBeats, ch.map((c) => c.t0), { ts: S.rhythm0.ts, B: +$('bpb').value || 0, shift: S.barShift, weights: ch.map((c) => (c.tapped ? 4 : 1)) });
+  const man = manualTS();
+  if (man && !+$('bpb').value) {
+    const per = (S.gridBeats[S.gridBeats.length - 1] - S.gridBeats[0]) / (S.gridBeats.length - 1);
+    const gridBpm = 60 / per, beatsPerBar = { '4/4': 4, '3/4': 3, '2/4': 2, '2/2': 2, '6/8': 6, '12/8': 12 }[man.ts] || 4;
+    // 6/8 and 12/8 count eighth notes; if the grid is counting the big (dotted) beats, use 2 or 4 of those
+    let B = beatsPerBar; if ((man.ts === '6/8' || man.ts === '12/8') && gridBpm < 150) B = beatsPerBar / 3;
+    if (man.ts === '2/2' && gridBpm > 150) B = 4;
+    const ch2 = effAligned().chords.filter((c) => !c.skipped);
+    S.bars = CT.findBars(S.gridBeats, ch2.map((c) => c.t0), { B, shift: S.barShift, weights: ch2.map((c) => (c.tapped ? 4 : 1)) });
+    $('barinfo').textContent = `${man.ts} (set by you) · a bar line every ${S.bars.B} beats`;
+    return;
+  }
+  if (S.barOverride && S.barOverride.length > 1 && !+$('bpb').value && !S.barShift) {
+    const bt = S.gridBeats, bl = [], br = S.barOverride; for (let i = 1; i < br.length; i++) bl.push(br[i] - br[i - 1]); bl.sort((a, b) => a - b);
+    const per = (bt[bt.length - 1] - bt[0]) / (bt.length - 1);
+    S.bars = { B: Math.max(1, Math.round(bl[bl.length >> 1] / per)), phase: 0, times: br, rate: 1, fromRecording: true };
+  }
+  const fix = !!S.bars.corrected;
+  if (fix !== !!S.meterFromChords) { // chord changes say 3 vs 4 the other way: match the rhythm suggestion to them
+    S.meterFromChords = fix; S.rhythm = fix ? CT.suggestRhythm(S.an, S.an.beats, isXmas(), S.bars.B % 3 === 0) : S.rhythm0; showRhythm();
+  }
+  $('barinfo').textContent = `${S.bars.B % 3 === 0 && !/8/.test(S.rhythm.ts) ? '3/4' : S.rhythm.ts} · a bar line every ${S.bars.B} beats${S.bars.fromRecording ? ', from the downbeats in the recording' : Object.keys(S.ctaps).length ? ', placed from your chord taps' : ''}`;
+}
+['tf', 'md', 'perc', 'tsSel'].forEach((id) => $(id).addEventListener('change', () => { if (S.an && S.chart) { runAlign(); if (S.model) { build.quiet = true; build(); build.quiet = false; } } }));
+$('rhySel').addEventListener('change', () => { if (S.rhythm) showRhythm(); });
+$('bpmIn').addEventListener('change', () => {
+  const v = +$('bpmIn').value;
+  if (v && S.an) { // match the beat grid to the tempo you set (half or double of what was detected)
+    const det = 60 * S.an.fr / S.an.period, r = v / det;
+    $('tf').value = r < 0.7 ? '0.5' : r > 1.45 ? '2' : '1';
+    const st = store.get('settings') || {}; st.tf = $('tf').value; store.set('settings', st);
+  }
+  if (S.an && S.chart) { runAlign(); if (S.model) { build.quiet = true; build(); build.quiet = false; } }
+});
+
+// ---- tapping ----
+function setupTaps() {
+  $('s2').hidden = false; $('player').hidden = false; document.body.classList.add('hasplayer');
+  S.order = S.chart.lines.map((l, i) => (l.type === 'lyric' ? i : -1)).filter((i) => i >= 0);
+  restoreTaps();
+  S.idx = S.order.findIndex((li) => !S.taps[li]); if (S.idx < 0) S.idx = S.order.length;
+  S.cidx = 0; while (S.cidx < S.chart.seq.length && S.ctaps[S.cidx] != null) S.cidx++;
+  renderTaps(); renderCTaps();
+}
+// ---- chord-change taps ----
+// Space / Backspace act on whichever tap button is on screen
+function activeMode() { if ($('s4').hidden) return 'lines'; const r = $('ctap').getBoundingClientRect(), r2 = $('hold').getBoundingClientRect(); const vis = (q) => q.bottom > 0 && q.top < innerHeight; return vis(r) && !vis(r2) ? 'chords' : vis(r2) ? 'lines' : 'chords'; }
+function renderCTaps() {
+  if (!S.chart) return;
+  const seq = S.chart.seq, n = seq.length, done = Object.keys(S.ctaps).length;
+  $('ccount').textContent = `Chord ${Math.min(S.cidx + 1, n)} of ${n} · ${done} tapped`;
+  $('cnow').textContent = S.cidx < n ? 'Next: ' + seq[S.cidx].sym : 'All chords tapped';
+  $('cnext').textContent = S.cidx < n ? 'then ' + seq.slice(S.cidx + 1, S.cidx + 5).map((x) => x.sym).join('  ') : '';
+  $('ctap').disabled = S.cidx >= n;
+  const box = $('sheet4');
+  box.querySelectorAll('.chip.next').forEach((x) => x.classList.remove('next'));
+  const el = box.querySelector(`.chip[data-k="${S.cidx}"]`);
+  if (el) {
+    el.classList.add('next');
+    const rows = [...box.querySelectorAll('.ln')], line = el.closest('.ln'), i = rows.indexOf(line);
+    const top = rows[Math.max(0, i - 2)];
+    if (top) box.scrollTop = top.offsetTop - box.firstElementChild.offsetTop;
+  }
+}
+// start step 4 at the chord coming up at the current playback position (not after the last timed chord)
+function syncCidx() {
+  if ($('s4').hidden || !S.flat || !S.flat.length) return;
+  if (S.lockCidx) return; // a chord was picked in the chart: start tapping there, not at the lead-in
+  const t = audio.currentTime - 0.25, nxt = S.flat.find((c) => c.t >= t);
+  S.cidx = nxt ? nxt.k : S.chart.seq.length; renderCTaps();
+}
+audio.addEventListener('seeked', syncCidx);
+function relineup() { if (!S.model) return; build.quiet = true; build(); build.quiet = false; }
+function ctap() {
+  if (S.cidx >= S.chart.seq.length) return;
+  if (audio.paused) { $('ccount').textContent = 'Press Play first, then tap on each chord change.'; return; }
+  $('ctap').classList.add('down'); setTimeout(() => $('ctap').classList.remove('down'), 120);
+  S.lockCidx = false;
+  S.ctaps[S.cidx] = Math.max(0, audio.currentTime + off()); S.csrc[S.cidx] = 'you';
+  for (const k of Object.keys(S.ctaps)) if (+k > S.cidx && S.ctaps[k] <= S.ctaps[S.cidx]) delete S.ctaps[k];
+  delete S.moved[S.cidx];
+  S.cidx++; saveTaps(); relineup(); renderCTaps();
+}
+function cundo() { if (S.cidx > 0) { S.cidx--; delete S.ctaps[S.cidx]; delete S.csrc[S.cidx]; saveTaps(); relineup(); renderCTaps(); } }
+$('ctap').addEventListener('touchstart', (e) => { e.preventDefault(); ctap(); }, { passive: false });
+$('ctap').addEventListener('contextmenu', (e) => e.preventDefault());
+$('ctap').addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') return; e.preventDefault(); ctap(); });
+$('cundo').addEventListener('click', cundo);
+$('cskip').addEventListener('click', () => { if (S.cidx < S.chart.seq.length) { S.cidx++; renderCTaps(); } });
+$('cclear').addEventListener('click', () => { S.lockCidx = false; S.ctaps = {}; S.csrc = {}; S.cidx = 0; saveTaps(); relineup(); renderCTaps(); });
+$('sheet4').addEventListener('click', (e) => {
+  const p = e.target.closest('[data-play]');
+  if (p) { S.playFromSheet = true; audio.currentTime = Math.max(0, +p.dataset.play - 1); audio.play().catch(() => {}); return; }
+  const c = e.target.closest('.chip'); if (!c) return;
+  S.cidx = +c.dataset.k; S.lockCidx = true;
+  let t = null; for (let i = S.cidx - 1; i >= 0; i--) if (S.ctaps[i] != null) { t = S.ctaps[i]; break; }
+  const own = S.flat.find((x) => x.k === S.cidx);
+  t = Math.min(t ?? Infinity, own ? own.t : Infinity);
+  if (isFinite(t)) audio.currentTime = Math.max(0, t - 2);
+  renderCTaps();
+});
+// chord times with the user's taps applied
+function effAligned() {
+  const A = S.aligned, ch = A.chords.map((c) => ({ ...c }));
+  const tapped = Object.keys(S.ctaps).map(Number).filter((i) => i < ch.length).sort((a, b) => a - b);
+  if (!tapped.length) return A;
+  tapped.forEach((i) => { ch[i].t0 = S.ctaps[i]; ch[i].tapped = true; ch[i].sim = 1; ch[i].margin = 1; ch[i].skipped = false; });
+  // keep untapped chords in order between their tapped neighbours
+  for (let i = 0; i < ch.length; i++) {
+    if (ch[i].tapped) continue;
+    let lo = -Infinity, hi = Infinity, li = -1, hiI = -1;
+    for (let j = i - 1; j >= 0; j--) if (ch[j].tapped) { lo = ch[j].t0; li = j; break; }
+    for (let j = i + 1; j < ch.length; j++) if (ch[j].tapped) { hi = ch[j].t0; hiI = j; break; }
+    if (ch[i].t0 <= lo || ch[i].t0 >= hi) {
+      if (li >= 0 && hiI >= 0) ch[i].t0 = lo + (hi - lo) * (i - li) / (hiI - li);
+      else if (li >= 0) ch[i].t0 = Math.max(ch[i].t0, lo + 0.25);
+      else ch[i].t0 = Math.min(ch[i].t0, hi - 0.25);
+    }
+  }
+  // untimed chords squeezed together between two timed ones: spread them evenly instead
+  for (let i = 0; i < ch.length;) {
+    if (ch[i].tapped) { i++; continue; }
+    let j = i; while (j < ch.length && !ch[j].tapped) j++;
+    const lo = i > 0 ? ch[i - 1].t0 : null, hi = j < ch.length ? ch[j].t0 : null;
+    if (lo != null && hi != null) {
+      const ts = [lo, ...ch.slice(i, j).map((c) => c.t0), hi];
+      let minGap = Infinity; for (let k = 1; k < ts.length; k++) minGap = Math.min(minGap, ts[k] - ts[k - 1]);
+      if (minGap < 0.5) for (let k = i; k < j; k++) ch[k].t0 = lo + (hi - lo) * (k - i + 1) / (j - i + 1);
+    }
+    i = j;
+  }
+  for (let i = 0; i < ch.length; i++) ch[i].t1 = i + 1 < ch.length ? Math.max(ch[i].t0, ch[i + 1].t0) : Math.max(ch[i].t1, ch[i].t0);
+  return { ...A, chords: ch };
+}
+// Taps are saved by content (line text, chord name), so editing the chart keeps every tap that still matches.
+function saveTaps() {
+  if (!S.chart) return;
+  const L = S.chart.lines, seq = S.chart.seq;
+  store.set('session', {
+    v: 2, sig: sigOf(S.file),
+    lines: S.order.map((li) => ({ x: L[li].text.trim(), t: S.taps[li] || null })),
+    chords: seq.map((c, i) => ({ s: c.sym, t: S.ctaps[i] ?? null, w: S.moved[i] ?? null, o: S.csrc[i] || null })),
+    barShift: S.barShift, bpb: $('bpb').value, barOverride: S.barOverride || null,
+    words: S.order.map((li) => S.wtimes[li] ? { x: L[li].text.trim(), s: S.wtimes[li].starts, e: S.wtimes[li].ends } : null),
+  });
+}
+function restoreTaps() {
+  S.taps = {}; S.ctaps = {}; S.moved = {}; S.csrc = {};
+  const ss = store.get('session');
+  if (!ss) { // earlier version of the tool saved taps by exact chart text
+    const old = store.get('taps');
+    if (old && old.chart === $('chart').value) { S.taps = old.taps || {}; S.ctaps = old.ctaps || {}; S.moved = old.moved || {}; if (old.barShift != null) { S.barShift = old.barShift; $('bpb').value = old.bpb || '0'; calcBars(); } saveTaps(); }
+    return;
+  }
+  if (ss.v !== 2 || ss.sig !== sigOf(S.file)) return;
+  const L = S.chart.lines, pool = {};
+  ss.lines.forEach((e) => { if (e.t) (pool[e.x] = pool[e.x] || []).push(e.t); });
+  S.order.forEach((li) => { const q = pool[L[li].text.trim()]; if (q && q.length) S.taps[li] = q.shift(); });
+  S.chart.seq.forEach((c, i) => { const e = ss.chords[i]; if (e && e.s === c.sym) { if (e.t != null) S.ctaps[i] = e.t; if (e.w != null) S.moved[i] = e.w; if (e.o) S.csrc[i] = e.o; } });
+  S.barOverride = ss.barOverride || null; S.wtimes = {};
+  if (Array.isArray(ss.words)) { const wp = {}; ss.words.forEach((e) => { if (e) (wp[e.x] = wp[e.x] || []).push(e); });
+    S.order.forEach((li) => { const q = wp[L[li].text.trim()]; if (q && q.length) { const e = q.shift(); if (e.s.length === L[li].words.length) S.wtimes[li] = { starts: e.s, ends: e.e }; } }); }
+  if (ss.barShift != null) { S.barShift = ss.barShift; $('bpb').value = ss.bpb || '0'; calcBars(); }
+}
+function renderTaps() {
+  const L = S.chart.lines, done = S.order.filter((li) => S.taps[li]).length;
+  $('tapcount').textContent = `Line ${Math.min(S.idx + 1, S.order.length)} of ${S.order.length} · ${done} tapped`;
+  $('nowline').textContent = S.idx < S.order.length ? L[S.order[S.idx]].text.trim() : 'All lines tapped. Line up the chords below, or click a line to redo it.';
+  $('nextline').textContent = S.idx + 1 < S.order.length ? 'Next: ' + L[S.order[S.idx + 1]].text.trim() : '';
+  $('hold').disabled = S.idx >= S.order.length;
+  $('lines').innerHTML = S.order.map((li, k) => {
+    const t = S.taps[li];
+    return `<div data-k="${k}" class="${k === S.idx ? 'cur' : k < S.idx ? 'done' : ''}"><code>${t ? fmtT(t.start) : '–'}</code><span>${esc(L[li].text.trim())}</span></div>`;
+  }).join('');
+  $('build').disabled = !done;
+  keepInView($('lines'), Math.max(0, S.idx - 2));
+}
+// scroll a list so the given row sits at its top (two finished rows stay visible above the current one)
+function keepInView(box, i) { const el = box.children[Math.min(i, box.children.length - 1)]; if (el) box.scrollTop = el.offsetTop - box.firstElementChild.offsetTop; }
+// on the first tap, bring the tap card to the top of the screen
+function pinCard(card) { const r = card.getBoundingClientRect(); if (r.top < -4 || r.top > 80) window.scrollBy({ top: r.top - 8, behavior: 'smooth' }); }
+$('lines').addEventListener('click', (e) => {
+  const d = e.target.closest('[data-k]'); if (!d) return;
+  S.idx = +d.dataset.k;
+  const prevLi = S.order[S.idx - 1], t = S.taps[S.order[S.idx]] || (prevLi != null && S.taps[prevLi]);
+  if (t) audio.currentTime = Math.max(0, t.start - 2);
+  renderTaps();
+});
+const off = () => +$('off').value;
+$('off').addEventListener('input', () => { $('offv').textContent = (+$('off').value).toFixed(2) + 's'; });
+function down() {
+  if (S.idx >= S.order.length || S.holdT !== null) return;
+  if (audio.paused) { $('tapcount').textContent = 'Press Play first, then hold while each line is sung.'; return; }
+  S.holdT = audio.currentTime; $('hold').classList.add('down');
+}
+function up() {
+  if (S.holdT === null) return;
+  const t1 = audio.currentTime, t0 = S.holdT; S.holdT = null; $('hold').classList.remove('down');
+  const li = S.order[S.idx];
+  S.taps[li] = { start: Math.max(0, t0 + off()), end: t1 - t0 > 0.3 ? t1 + off() : null };
+  S.idx++; saveTaps(); renderTaps();
+}
+// Touch (iPad/iPhone): touch events, so a long press is not taken over by scrolling or the text-selection menu
+$('hold').addEventListener('touchstart', (e) => { e.preventDefault(); down(); }, { passive: false });
+$('hold').addEventListener('touchend', (e) => { e.preventDefault(); up(); }, { passive: false });
+$('hold').addEventListener('touchcancel', up);
+$('hold').addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+$('hold').addEventListener('contextmenu', (e) => e.preventDefault());
+// Mouse and pen
+$('hold').addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') return; e.preventDefault(); try { $('hold').setPointerCapture(e.pointerId); } catch (x) {} down(); });
+$('hold').addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') up(); });
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+  if (e.code === 'Space' && !$('s2').hidden) { e.preventDefault(); if (!e.repeat) (activeMode() === 'chords' ? ctap() : down()); }
+  else if (e.code === 'Backspace' && !$('s2').hidden) { e.preventDefault(); activeMode() === 'chords' ? cundo() : undo(); }
+  else if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && S.sel) { e.preventDefault(); nudge(e.code === 'ArrowLeft' ? -1 : 1); }
+});
+document.addEventListener('keyup', (e) => { if (e.code === 'Space') { e.preventDefault(); up(); } });
+function undo() { if (S.idx > 0) { S.idx--; delete S.taps[S.order[S.idx]]; saveTaps(); renderTaps(); } }
+$('undo').addEventListener('click', undo);
+$('skip').addEventListener('click', () => { if (S.idx < S.order.length) { S.idx++; renderTaps(); } });
+
+// ---- automatic line timings ----
+$('autogo').addEventListener('click', () => { const t = $('autotxt').value.trim(); if (t && S.chart) $('autostatus').textContent = applyCodes(t); });
+function applyCodes(txt, opts = {}) {
+  const msgs = []; let lines = null, ctc = null, bars = null, ctw = null;
+  const rest = txt.split('\n').filter((ln) => {
+    let m;
+    if ((m = /^\s*CTL1\s+n=(\d+)\s+(.*)$/.exec(ln))) {
+      if (+m[1] !== S.order.length) { msgs.push(`The line code is for ${m[1]} lyric lines, but this chart has ${S.order.length}.`); return false; }
+      lines = {}; m[2].trim().split(/\s+/).forEach((it, k) => { const x = /^([\d.]+)-([\d.]+)$/.exec(it); if (x && S.order[k] != null) lines[S.order[k]] = { start: +x[1], end: +x[2] }; });
+      return false;
+    }
+    if ((m = /^\s*CTC1\s+n=(\d+)\s+(.*)$/.exec(ln))) {
+      if (+m[1] !== S.chart.seq.length) { msgs.push(`The chord code is for ${m[1]} chords, but this chart has ${S.chart.seq.length}.`); return false; }
+      ctc = {}; m[2].trim().split(/\s+/).forEach((it, k) => { if (/^[\d.]+$/.test(it)) ctc[k] = +it; });
+      return false;
+    }
+    if ((m = /^\s*CTW1\s+n=(\d+)\s+(.*)$/.exec(ln))) {
+      if (+m[1] !== S.order.length) { msgs.push(`The word code is for ${m[1]} lyric lines, but this chart has ${S.order.length}.`); return false; }
+      ctw = {}; m[2].trim().split(/\s+/).forEach((it, k) => { const li = S.order[k]; if (li == null || it === '-') return;
+        const ws = it.split(';').map((p) => p.split('-').map(Number)); if (ws.length === S.chart.lines[li].words.length && ws.every((p) => p.length === 2 && isFinite(p[0]) && isFinite(p[1]))) ctw[li] = { starts: ws.map((p) => p[0]), ends: ws.map((p) => p[1]) }; });
+      return false;
+    }
+    if ((m = /^\s*CTB1\s+(.*)$/.exec(ln))) { bars = m[1].trim().split(/\s+/).map(Number).filter((x) => isFinite(x)); return false; }
+    return true;
+  }).join('\n').trim();
+  if (!lines && rest) { const segs = CT.parseSubs(rest); if (segs.length) lines = CT.linesFromTranscript(S.chart, segs).lines; else if (!ctc && !bars) msgs.push('I could not find any timestamps in that text.'); }
+  S.backup = JSON.parse(JSON.stringify({ taps: S.taps, ctaps: S.ctaps, moved: S.moved, barOverride: S.barOverride || null }));
+  if (lines) { let n = 0; for (const li of S.order) if (lines[li] && !(opts.keepLines && S.taps[li])) { S.taps[li] = { start: lines[li].start, end: lines[li].end }; n++; } msgs.push(`Line timings: ${n} of ${S.order.length} lines.`); }
+  if (ctw) { S.wtimes = ctw; for (const li of Object.keys(ctw)) if (!S.taps[li] || !opts.keepLines) S.taps[li] = { start: ctw[li].starts[0], end: ctw[li].ends[ctw[li].ends.length - 1] }; msgs.push(`Word timings: ${Object.keys(ctw).length} of ${S.order.length} lines.`); }
+  if (ctc) {
+    // chord times you tapped yourself always win over ones Claude sends
+    if (opts.prevCtc) { const prev = {}; opts.prevCtc.split(/\s+/).slice(2).forEach((x, k) => { if (/^[\d.]+$/.test(x)) prev[k] = +x; });
+      Object.keys(S.ctaps).forEach((k) => { if (!S.csrc[k]) S.csrc[k] = prev[k] != null && Math.abs(prev[k] - S.ctaps[k]) < 0.02 ? 'claude' : 'you'; }); }
+    let n = 0, kept = 0;
+    Object.keys(S.ctaps).forEach((k) => { if (S.csrc[k] !== 'you') { delete S.ctaps[k]; delete S.csrc[k]; } });
+    Object.entries(ctc).forEach(([k, t]) => { if (S.csrc[k] === 'you') { kept++; return; } S.ctaps[k] = t; S.csrc[k] = 'claude'; n++; });
+    Object.keys(S.moved).forEach((k) => { if (S.csrc[k] !== 'you') delete S.moved[k]; });
+    msgs.push(`Chord timings: ${n} of ${S.chart.seq.length} chords${kept ? `, keeping ${kept} you tapped` : ''}.`);
+  }
+  if (bars && bars.length > 1) { S.barOverride = bars; S.barShift = 0; $('bpb').value = '0'; msgs.push(`Bar lines: ${bars.length} bars from the recording.`); }
+  S.idx = S.order.findIndex((li) => !S.taps[li]); if (S.idx < 0) S.idx = S.order.length;
+  S.cidx = 0; while (S.cidx < S.chart.seq.length && S.ctaps[S.cidx] != null) S.cidx++;
+  saveTaps(); renderTaps(); $('autoundo').hidden = false;
+  const left = S.order.length - S.order.filter((li) => S.taps[li]).length;
+  if (S.order.some((li) => S.taps[li])) build();
+  return msgs.join(' ') + (left ? ` ${left} line${left > 1 ? 's' : ''} still need tapping (outlined).` : '');
+}
+// ---- timings Claude prepared for this song (saved with the page) ----
+// Timings Claude prepared. In the Claude artifact they come from the page's database; on the web app
+// they are JSON files in the site's data folder (times and chord names only, never lyrics).
+async function findClaudeData() {
+  const sig = S.chart.seq.map((c) => c.sym).join(' ');
+  const fits = (d) => d && d.id && d.nLines === S.order.length && d.nChords === S.chart.seq.length && (!d.sig || d.sig === sig);
+  let db = null; try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) {}
+  if (db) {
+    try { const r = await db.doc('pending/latest').get(); const d = r && typeof r.data === 'function' ? r.data() : r && r.exists === false ? null : (r && r.data) || r; if (fits(d)) return d; } catch (e) {}
+  }
+  try {
+    const list = await (await fetch('data/index.json', { cache: 'no-store' })).json();
+    for (const f of Array.isArray(list) ? list : []) {
+      if (!/^[\w.-]+\.json$/.test(f)) continue;
+      try { const d = await (await fetch('data/' + f, { cache: 'no-store' })).json(); if (fits(d)) return d; } catch (e) {}
+    }
+  } catch (e) {}
+  return null;
+}
+async function claudeTimings() {
+  if (!S.chart) return;
+  const d = await findClaudeData();
+  if (!d) return;
+  S.notes = Array.isArray(d.notes) ? d.notes.filter((n) => n && typeof n.text === 'string') : [];
+  if (store.get('appliedClaude') !== d.id) {
+    const msg = applyCodes([d.ctl, d.ctw, d.ctc, d.ctb].filter((x) => typeof x === 'string').join('\n'), { keepLines: true, prevCtc: typeof d.prevCtc === 'string' ? d.prevCtc : null });
+    store.set('appliedClaude', d.id);
+    $('astatus').textContent = 'Claude filled in the timings for this song. ' + msg + ' The finished chart is in step 3.';
+    $('s3').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } else if (S.model) renderSheet();
+}
+$('autoundo').addEventListener('click', () => { if (!S.backup) return; ({ taps: S.taps, ctaps: S.ctaps, moved: S.moved } = S.backup); S.barOverride = S.backup.barOverride; S.backup = null; S.cidx = 0; while (S.cidx < S.chart.seq.length && S.ctaps[S.cidx] != null) S.cidx++; S.idx = S.order.findIndex((li) => !S.taps[li]); if (S.idx < 0) S.idx = S.order.length; saveTaps(); renderTaps(); $('autoundo').hidden = true; $('autostatus').textContent = 'Your previous taps are back.'; if (S.model) relineup(); });
+
+// ---- player ----
+$('rate').addEventListener('change', () => { audio.playbackRate = parseInt($('rate').value) / 100; });
+audio.preservesPitch = true; audio.webkitPreservesPitch = true;
+audio.addEventListener('loadedmetadata', () => { audio.playbackRate = parseInt($('rate').value) / 100; tick(); });
+$('play').addEventListener('click', () => { if (audio.paused) audio.play().catch(() => {}); else audio.pause(); });
+$('back').addEventListener('click', () => { S.lockCidx = false; audio.currentTime = Math.max(0, audio.currentTime - 5); });
+$('seek').addEventListener('click', (e) => { S.lockCidx = false; const r = $('seek').getBoundingClientRect(); if (audio.duration) audio.currentTime = (e.clientX - r.left) / r.width * audio.duration; });
+audio.addEventListener('play', () => { $('play').textContent = 'Pause'; loop(); if (!S.playFromSheet) syncCidx(); if (!$('s2').hidden && S.playFromSheet !== true && audio.currentTime < 0.5) { const card = (activeMode() === 'chords' ? $('ctap') : $('hold')).closest('.tapcard'); const r = card.getBoundingClientRect(); if (r.bottom > 0 && r.top < innerHeight) pinCard(card); } S.playFromSheet = false; });
+audio.addEventListener('pause', () => { $('play').textContent = 'Play'; up(); cancelAnimationFrame(S.raf); if (S.stopAt) S.stopAt = null; });
+function tick() {
+  $('time').textContent = fmtT(audio.currentTime) + ' / ' + fmtT(audio.duration);
+  $('seeki').style.width = (audio.duration ? audio.currentTime / audio.duration * 100 : 0) + '%';
+  if (S.model) {
+    const t = audio.currentTime; let cur = null;
+    for (const c of S.flat) if (c.t <= t + 0.03) cur = c; else break;
+    if (cur !== S.lit) { if (S.lit) [S.lit.el, S.lit.el4].forEach((x) => x && x.classList.remove('on')); if (cur && !audio.paused) [cur.el, cur.el4].forEach((x) => x && x.classList.add('on')); S.lit = cur; }
+  }
+  if (S.stopAt && audio.currentTime >= S.stopAt) audio.pause();
+}
+function loop() { tick(); if (!audio.paused) S.raf = requestAnimationFrame(loop); }
+
+// ---- build + edit ----
+function build() {
+  if (!S.aligned) runAlign();
+  const lt = {};
+  S.order.forEach((li, k) => {
+    const t = S.taps[li]; if (!t) return;
+    let nextStart = null; for (let j = k + 1; j < S.order.length; j++) if (S.taps[S.order[j]]) { nextStart = S.taps[S.order[j]].start; break; }
+    const est = t.start + Math.max(1, S.chart.lines[li].syl) * S.beatSec * 0.9;
+    let end = t.end ?? (nextStart != null ? Math.min(nextStart - 0.05, est) : est);
+    if (nextStart != null) end = Math.min(end, nextStart - 0.02);
+    lt[li] = { start: t.start, end: Math.max(end, t.start + 0.3) };
+    const wt = S.wtimes[li]; if (wt && wt.starts.length === S.chart.lines[li].words.length) { lt[li].words = wt.starts; lt[li].ends = wt.ends; lt[li].start = Math.min(lt[li].start, wt.starts[0]); lt[li].end = Math.max(lt[li].end, wt.ends[wt.ends.length - 1]); }
+  });
+  calcBars();
+  S.model = CT.place(S.chart, effAligned(), lt, S.beatSec, S.bars ? S.bars.times : []);
+  S.model.forEach((ln) => { if (ln.type === 'lyric') ln.chords.forEach((c) => { if (S.moved[c.k] != null && S.moved[c.k] >= -0.5 && S.moved[c.k] <= ln.words.length - 0.5) c.wi = S.moved[c.k]; }); });
+  S.sel = null;
+  const untimed = S.model.filter((l) => l.untimed).length;
+  $('bstatus').textContent = untimed ? `${untimed} line${untimed > 1 ? 's were' : ' was'} not tapped and got no chords.` : '';
+  $('s3').hidden = false; $('s4').hidden = false; renderSheet(); renderCTaps(); if (!build.quiet) $('s3').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('build').addEventListener('click', build);
+
+function chipHTML(c, id) {
+  const chk = !c.tapped && !c.repeat && (c.sim < 0.6 || c.margin < 0.02) ? ' chk' : '';
+  const note = (S.notes || []).find((n) => n.k === c.k);
+  return `<button class="chip${note ? ' note' : chk}${c.tapped ? ' tp' : ''}" data-id="${id}" data-k="${c.k}" ${note ? `aria-description="${esc(note.text)}"` : ''} title="${fmtT(c.t)}${c.repeat ? ' · same chord as before, placed from your chart' : ''}">${esc(c.sym)}</button>`;
+}
+// chords to leave out of the step 3 chart and the copied chart: the same chord again, in the same bar or anywhere in a row
+function hiddenRepeats() {
+  const mode = $('reps').value, hide = new Set(); if (mode === 'keep' || !S.model) return hide;
+  const all = []; S.model.forEach((ln) => (ln.chords || []).forEach((c) => all.push(c))); all.sort((a, b) => a.t - b.t);
+  const bt = (S.bars && S.bars.times) || [], barOf = (t) => { let n = 0; for (const b of bt) { if (b <= t + 0.05) n++; else break; } return n; };
+  let prev = null;
+  for (const c of all) { if (prev && c.sym === prev.sym && (mode === 'all' || barOf(c.t) === barOf(prev.t))) hide.add(c.k); else prev = c; }
+  return hide;
+}
+function filteredModel(hide) {
+  return S.model.map((ln) => {
+    if (!ln.chords) return ln;
+    const chords = ln.chords.filter((c) => !hide.has(c.k));
+    if (ln.type !== 'chords' || !ln.items) return { ...ln, chords };
+    const items = []; ln.items.forEach((it) => { if (it.k === 'chord' && hide.has(it.c.k)) return; items.push(it); });
+    const fixed = []; items.forEach((it, i) => { fixed.push(it); if (it.k === 'bar' && items[i + 1] && items[i + 1].k === 'bar') fixed.push({ k: 'sim' }); });
+    return { ...ln, chords, items: fixed };
+  }).filter((ln) => ln.type !== 'chords' || ln.chords.length);
+}
+function sheetHTML(model, hide) {
+  return model.map((ln, n) => {
+    if (ln.type === 'blank') return '<div style="height:12px"></div>';
+    if (ln.type === 'header') return `<div class="hdr">${esc(ln.text)}</div>`;
+    if (ln.type === 'chords') {
+      const t0 = ln.chords[0].t;
+      let items = ln.items && $('showbars').checked ? ln.items.filter((it) => !(it.k === 'chord' && hide.has(it.c.k))) : null;
+      if (items) { const f = []; items.forEach((it, i) => { f.push(it); if (it.k === 'bar' && items[i + 1] && items[i + 1].k === 'bar') f.push({ k: 'sim' }); }); items = f; }
+      const vis = ln.chords.map((c, j) => [c, j]).filter(([c]) => !hide.has(c.k));
+      if (!vis.length) return '';
+      const inner = items ? items.map((it) => it.k === 'bar' ? `<span class="bl">${esc($('bsym').value)}</span>` : it.k === 'sim' ? '<span class="bl">%</span>' : chipHTML(it.c, n + '.' + ln.chords.indexOf(it.c))).join(' ') : vis.map(([c, j]) => chipHTML(c, n + '.' + j)).join(' ');
+      return `<div class="ln"><button class="pl" data-play="${t0}" aria-label="Play from here">▶</button><span class="txt">${inner}</span></div>`;
+    }
+    const by = {}; ln.chords.forEach((c, j) => { if (!hide.has(c.k)) (by[c.wi] = by[c.wi] || []).push([c, j, c.t]); });
+    if ($('showbars').checked) (ln.bars || []).forEach((b) => (by[b.wi] = by[b.wi] || []).push([null, -1, b.t]));
+    Object.values(by).forEach((a) => a.sort((x, y) => x[2] - y[2] || (x[0] ? 1 : -1)));
+    let s = '', last = 0;
+    const slot = (wi, word) => `<span class="w"><span class="c">${(by[wi] || []).map(([c, j]) => c ? chipHTML(c, n + '.' + j) : `<span class="bl">${esc($('bsym').value)}</span>`).join('')}</span><span>${word}</span></span>`;
+    ln.words.forEach((w, wi) => {
+      s += esc(ln.text.slice(last, w.i)); last = w.i + w.w.length;
+      if (by[wi - 0.5]) s += slot(wi - 0.5, '&nbsp;') + ' ';
+      s += slot(wi, esc(w.w));
+    });
+    if (by[ln.words.length - 0.5]) s += ' ' + slot(ln.words.length - 0.5, '&nbsp;');
+    const pb = ln.untimed ? '<button class="pl" disabled aria-label="Not tapped">–</button>' : `<button class="pl" data-play="${ln.start}" aria-label="Play this line">▶</button>`;
+    return `<div class="ln">${pb}<span class="txt">${s}</span></div>`;
+  }).join('');
+}
+function renderSheet() {
+  S.flat = [];
+  S.hide = hiddenRepeats();
+  $('sheet').innerHTML = sheetHTML(S.model, S.hide);
+  const s4 = $('sheet4'), keep = s4.scrollTop; s4.style.scrollBehavior = 'auto'; s4.innerHTML = sheetHTML(S.model, new Set()); s4.scrollTop = keep; s4.style.scrollBehavior = '';
+  S.model.forEach((ln, n) => (ln.chords || []).forEach((c, j) => { c.el = $('sheet').querySelector(`[data-id="${n}.${j}"]`); c.el4 = s4.querySelector(`[data-id="${n}.${j}"]`); S.flat.push(c); }));
+  S.flat.sort((a, b) => a.t - b.t);
+  if (S.sel) { const c = S.model[S.sel[0]].chords[S.sel[1]]; if (c && c.el) c.el.classList.add('sel'); }
+  updSel(); renderOut();
+  const ns = S.notes || []; $('notes').hidden = !ns.length;
+  $('notelist').innerHTML = ns.map((n) => `<li><a href="#" data-nt="${+n.t || 0}">${fmtT(n.t)}</a> ${esc(n.text)}</li>`).join('');
+}
+$('notelist').addEventListener('click', (e) => { const a = e.target.closest('[data-nt]'); if (!a) return; e.preventDefault(); S.playFromSheet = true; audio.currentTime = Math.max(0, +a.dataset.nt - 2); audio.play().catch(() => {}); });
+$('sheet').addEventListener('click', (e) => {
+  const p = e.target.closest('[data-play]');
+  if (p) { S.playFromSheet = true; const t = +p.dataset.play; audio.currentTime = Math.max(0, t - 1); S.stopAt = null; audio.play().catch(() => {}); return; }
+  const c = e.target.closest('.chip'); if (!c) return;
+  const [n, j] = c.dataset.id.split('.').map(Number);
+  S.sel = S.model[n].type === 'lyric' ? [n, j] : null;
+  $('sheet').querySelectorAll('.chip.sel').forEach((x) => x.classList.remove('sel'));
+  if (S.sel) c.classList.add('sel');
+  updSel();
+});
+function updSel() {
+  const ok = !!S.sel; $('left').disabled = $('right').disabled = !ok;
+  if (!ok) { $('selinfo').textContent = 'Click a chord on a lyric line to move it'; return; }
+  const ln = S.model[S.sel[0]], c = ln.chords[S.sel[1]];
+  const W = ln.words, where = c.wi < 0 ? 'before the first word' : c.wi > W.length - 1 ? 'after the last word' : Number.isInteger(c.wi) ? 'on “' + W[c.wi].w + '”' : 'between “' + W[c.wi - 0.5].w + '” and “' + W[c.wi + 0.5].w + '”';
+  $('selinfo').textContent = `${c.sym} ${where} · heard at ${fmtT(c.t)}`;
+}
+function nudge(d) {
+  if (!S.sel) return;
+  const ln = S.model[S.sel[0]], c = ln.chords[S.sel[1]];
+  c.wi = Math.max(-0.5, Math.min(ln.words.length - 0.5, c.wi + d * 0.5));
+  S.moved[c.k] = c.wi; if (S.csrc[c.k] !== 'you' && S.ctaps[c.k] != null) S.csrc[c.k] = 'you'; saveTaps();
+  renderSheet();
+}
+$('left').addEventListener('click', () => nudge(-1));
+$('right').addEventListener('click', () => nudge(1));
+
+function renderOut() { const b = $('showbars').checked, bs = $('bsym').value, m = filteredModel(S.hide || new Set()); $('out').textContent = S.fmt === 'cp' ? CT.toChordPro(m, b, bs) : CT.toOverLyrics(m, b, bs); }
+$('bsym').value = store.get('bsym') || '¦';
+// remember every setting
+const SETTINGS = ['tf', 'md', 'perc', 'rate', 'off', 'bsym', 'showbars', 'reps', 'bpmIn', 'rhySel', 'tsSel'];
+{ const st = store.get('settings') || {};
+  SETTINGS.forEach((id) => { const el = $(id); if (st[id] != null) { if (el.type === 'checkbox') el.checked = st[id]; else el.value = st[id]; }
+    el.addEventListener('change', () => { const cur = store.get('settings') || {}; cur[id] = el.type === 'checkbox' ? el.checked : el.value; store.set('settings', cur); }); });
+  $('offv').textContent = (+$('off').value).toFixed(2) + 's'; }
+// start over
+$('reset').addEventListener('click', async () => {
+  if (!S.resetArmed) { S.resetArmed = true; $('reset').textContent = 'Click again to clear the song, taps and chart'; setTimeout(() => { S.resetArmed = false; $('reset').textContent = 'Start a new song'; }, 4000); return; }
+  ['session', 'chart', 'mode'].forEach((k) => { try { localStorage.removeItem('ct.' + k); } catch (e) {} });
+  await idb.del('audio'); await idb.del('analysis'); location.reload();
+});
+// pick up the last session automatically
+(async () => {
+  const a = await idb.get('audio');
+  if (!a || !a.blob) return;
+  let f; try { f = new File([a.blob], a.name, { type: a.type || 'audio/mpeg' }); } catch (e) { f = a.blob; f.name = a.name; }
+  setFile(f, true);
+  $('fmeta').textContent = (f.size / 1048576).toFixed(1) + ' MB · restored from your last session';
+  if (CT.parseChart($('chart').value).seq.length) runAnalyze(true);
+})();
+$('bsym').addEventListener('change', () => { store.set('bsym', $('bsym').value); if (S.model) renderSheet(); });
+$('showbars').addEventListener('change', () => { if (S.model) renderSheet(); });
+$('reps').addEventListener('change', () => { if (S.model) renderSheet(); });
+const rebars = () => { calcBars(); saveTaps(); build.quiet = true; build(); build.quiet = false; };
+$('bpb').addEventListener('change', () => { S.barShift = 0; if (+$('bpb').value) S.barOverride = null; rebars(); });
+$('barL').addEventListener('click', () => { S.barShift--; rebars(); });
+$('barR').addEventListener('click', () => { S.barShift++; rebars(); });
+$('copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('out').textContent); $('cstatus').textContent = 'Copied. Paste it into OnSong.'; }
+  catch (e) { const r = document.createRange(); r.selectNodeContents($('out')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('cstatus').textContent = 'Selected. Press Cmd+C to copy.'; }
+});
+}
+</script>
+</body>
+</html>
