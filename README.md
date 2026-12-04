@@ -2,7 +2,12 @@
 
 Lines up a chord chart's chords with the lyrics the way the artist actually plays the song, and copies the result (chords over lyrics, with `¦` bar lines) for OnSong.
 
-Everything runs in the browser. The recording, chart, taps and settings are kept on the device (IndexedDB and localStorage), so each device remembers its own last session.
+The audio analysis runs in the browser. A small Node server keeps each user's songs in Postgres: the chart, every tap and nudge, settings and the recording. Every change saves automatically, so a refresh, an app update or a different device picks up exactly where you left off.
+
+- **Accounts:** free sign-up with a name and password (open to anyone; set `INVITE_CODE` to require a code).
+- **My songs:** history of every song, newest first, with search by title or file name; open, rename or delete.
+- **Daily limit:** each user can start up to `DAILY_SONG_LIMIT` (10) new songs per day, counted in `LIMIT_TIMEZONE` (America/Chicago). Existing songs can always be edited.
+- **Billing later:** `users.plan` (all `free` now), `stripe_customer_id` and `plan_renews_at` are in place for adding Stripe subscriptions (monthly or annual).
 
 ## How it works
 
@@ -25,4 +30,9 @@ They are saved as `data/<song>.json` and listed in `data/index.json`. Each file 
 
 ## Deploy
 
-Static site on Render, from `render.yaml`. No build step. Every push to `main` redeploys.
+Render Blueprint (`render.yaml`): a Node web service plus a Postgres database. Every push to `main` redeploys.
+
+- Web service: `free` plan (sleeps after 15 idle minutes; the first visit after that takes about a minute). Switch to `starter` to keep it awake.
+- Database: `basic-256mb`, because Render's free Postgres is deleted 30 days after creation.
+
+Local run: `npm install`, then `DATABASE_URL=postgres://... node server.js`.

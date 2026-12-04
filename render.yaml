@@ -1,16 +1,26 @@
 services:
   - type: web
     name: chord-timer
-    runtime: static
-    buildCommand: ""
-    staticPublishPath: .
-    headers:
-      - path: /data/*
-        name: Cache-Control
-        value: no-cache
-      - path: /*.html
-        name: Cache-Control
-        value: no-cache
-      - path: /core.js
-        name: Cache-Control
-        value: no-cache
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: chord-timer-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DAILY_SONG_LIMIT
+        value: "10"
+      - key: LIMIT_TIMEZONE
+        value: America/Chicago
+
+databases:
+  - name: chord-timer-db
+    databaseName: chord_timer
+    plan: basic-256mb

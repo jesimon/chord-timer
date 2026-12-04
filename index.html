@@ -35,6 +35,22 @@ button:disabled{opacity:.45;cursor:default}
 <body>
 
 <style>
+.libbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0 0}
+.libbar input,.libpanel input{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 12px;font-size:16px}
+#songTitle{flex:1 1 220px;font-weight:600}
+.libuser{margin-left:auto;display:flex;gap:6px;align-items:center}
+.libpanel{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--bg)}
+#libSearch{flex:1 1 220px}
+#libList{list-style:none;margin:10px 0 0;padding:0;max-height:50vh;overflow-y:auto}
+#libList li{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:6px 0}
+#libList li button.open{flex:1;text-align:left;border:0;background:none;padding:6px 4px;min-height:44px}
+#libList li.cur button.open{font-weight:700}
+#libList small{color:var(--mute);display:block;font-size:13px}
+.gate{max-width:420px;margin:12vh auto;padding:28px;border:1px solid var(--line);border-radius:16px;display:grid;gap:12px}
+.gate input{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 12px;font-size:16px}
+.gate h1{font-size:34px;font-weight:800;margin:0}
+</style>
+<style>
 header{padding:28px 0 8px}
 header h1{font-size:clamp(32px,5vw,44px);font-weight:800;letter-spacing:-.01em}
 header p{margin:8px 0 0;max-width:62ch}
@@ -58,6 +74,18 @@ label.inl{display:flex;gap:8px;align-items:center}
 select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 10px}
 </style>
 <div class="wrap">
+<div id="libbar" class="libbar" hidden>
+  <input id="songTitle" aria-label="Song title" placeholder="Song title" maxlength="200">
+  <button id="libOpen">My songs</button>
+  <button id="libNew">New song</button>
+  <span class="small muted" id="saveState"></span>
+  <span class="libuser small"><span id="userName"></span> <button id="logout" class="small">Sign out</button></span>
+</div>
+<div id="libpanel" class="libpanel" hidden>
+  <div class="row" style="margin-top:0"><input id="libSearch" type="search" placeholder="Search your songs by name" aria-label="Search songs"><button id="libClose">Close</button></div>
+  <div class="small muted" id="libUsage"></div>
+  <ul id="libList"></ul>
+</div>
 <header>
   <h1>Chord Timer</h1>
   <p class="muted">Line up your chart's chords with the words the way the artist actually plays it. Upload the recording, paste your chart, tap along to the lines, then copy the corrected chords-over-lyrics chart into OnSong.</p>
@@ -224,7 +252,7 @@ pre{background:var(--panel);border-radius:12px;padding:14px;font:14px/1.45 "IBM 
 </div></div>
 <script src="core.js"></script>
 <script>
-{
+window.startApp = () => {
 const $ = (id) => document.getElementById(id);
 const S = { mode: 'lines', wtimes: {}, csrc: {}, ctaps: {}, cidx: 0, moved: {}, fmt: 'ol', barShift: 0, file: null, an: null, chart: null, aligned: null, taps: {}, order: [], idx: 0, model: null, sel: null, holdT: null, raf: 0 };
 const SAMPLE = `Intro:
@@ -241,7 +269,7 @@ Chorus:
 [Am]Every repeat [D]written out in [G]full`;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtT = (t) => { t = Math.max(0, t || 0); const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); };
-const store = { get(k) { try { return JSON.parse(localStorage.getItem('ct.' + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('ct.' + k, JSON.stringify(v)); } catch (e) {} } };
+const store = { get(k) { try { return JSON.parse(localStorage.getItem('ct.' + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('ct.' + k, JSON.stringify(v)); } catch (e) {} if (window.ctLib) window.ctLib.changed(k); } };
 
 // IndexedDB keeps the recording and its analysis between visits
 const idb = (() => {
@@ -259,7 +287,7 @@ const audio = $('audio');
 function setFile(f, restoring) {
   if (!f) return;
   S.file = f; S.an = null;
-  if (!restoring) { idb.set('audio', { blob: f, name: f.name, type: f.type }); idb.del('analysis'); }
+  if (!restoring) { idb.set('audio', { blob: f, name: f.name, type: f.type }); idb.del('analysis'); if (window.ctLib) window.ctLib.audioChosen(f); }
   $('fname').textContent = f.name;
   $('fmeta').textContent = (f.size / 1048576).toFixed(1) + ' MB · ready to analyze';
   $('drop').classList.add('has');
@@ -804,6 +832,7 @@ const SETTINGS = ['tf', 'md', 'perc', 'rate', 'off', 'bsym', 'showbars', 'reps',
   $('offv').textContent = (+$('off').value).toFixed(2) + 's'; }
 // start over
 $('reset').addEventListener('click', async () => {
+  if (window.ctLib) { window.ctLib.newSong(); return; }
   if (!S.resetArmed) { S.resetArmed = true; $('reset').textContent = 'Click again to clear the song, taps and chart'; setTimeout(() => { S.resetArmed = false; $('reset').textContent = 'Start a new song'; }, 4000); return; }
   ['session', 'chart', 'mode'].forEach((k) => { try { localStorage.removeItem('ct.' + k); } catch (e) {} });
   await idb.del('audio'); await idb.del('analysis'); location.reload();
@@ -828,7 +857,8 @@ $('copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('out').textContent); $('cstatus').textContent = 'Copied. Paste it into OnSong.'; }
   catch (e) { const r = document.createRange(); r.selectNodeContents($('out')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('cstatus').textContent = 'Selected. Press Cmd+C to copy.'; }
 });
-}
+};
 </script>
+<script src="library.js"></script>
 </body>
 </html>
