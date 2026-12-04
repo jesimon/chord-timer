@@ -112,10 +112,29 @@ const CT = (() => {
       }
       lines.push({ type: 'lyric', text: l.replace(/\s+$/, ''), chords: [] });
     }
+    // Remember where each chord sat in the pasted chart (on a word, or in the gap before/between/after words),
+    // then tidy the lyric: one space between words, no leading spaces (a pasted chart from an earlier run
+    // has gaps widened to fit chords; this keeps re-pasting from piling up spaces).
+    lines.forEach((ln) => {
+      if (ln.type !== 'lyric') return;
+      const ws = splitWords(ln.text);
+      ln.chords.forEach((ch) => {
+        const p = ch.pos;
+        if (!ws.length) { ch.wpos = -0.5; return; }
+        if (p < ws[0].i) { ch.wpos = ws[0].i - p > 1 ? -0.5 : 0; return; }
+        let j = 0; ws.forEach((w, k) => { if (w.i <= p) j = k; });
+        const endJ = ws[j].i + ws[j].w.length;
+        if (p > endJ) ch.wpos = j + 1 < ws.length ? (ws[j + 1].i - p <= 0 ? j + 1 : j + 0.5) : ws.length - 0.5;
+        else ch.wpos = j;
+      });
+      ln.text = ws.map((w) => w.w).join(' ');
+      const nw = splitWords(ln.text);
+      ln.chords.forEach((ch) => { const w = nw[Math.max(0, Math.min(nw.length - 1, Math.round(ch.wpos)))]; ch.pos = w ? w.i : 0; });
+    });
     // chord sequence in order
     const seq = [];
     lines.forEach((ln, li) => {
-      if (ln.type === 'lyric' || ln.type === 'chords') ln.chords.forEach((c, ci) => seq.push({ sym: c.sym, li, ci, pos: c.pos }));
+      if (ln.type === 'lyric' || ln.type === 'chords') ln.chords.forEach((c, ci) => seq.push({ sym: c.sym, li, ci, pos: c.pos, wpos: c.wpos }));
       if (ln.type === 'lyric') {
         ln.words = splitWords(ln.text).map((x) => ({ ...x, syl: countSyl(x.w) || 0.3 }));
         ln.syl = ln.words.reduce((a, b) => a + b.syl, 0);
@@ -457,8 +476,19 @@ const CT = (() => {
     }
     const placed = {}; lyricIdx.forEach((li) => (placed[li] = []));
     const gaps = {}; // key: index in lyricIdx of next lyric line (or lyricIdx.length for end)
+    const untimedPlaced = {}, keptRows = {};
+    // a chord-only row with no sung line timed on either side keeps its chords as written
+    const timedNear = (li) => { let a = false, b = false;
+      for (let x = li - 1; x >= 0; x--) if (L[x].type === 'lyric') { a = !!lineTimes[x]; break; }
+      for (let x = li + 1; x < L.length; x++) if (L[x].type === 'lyric') { b = !!lineTimes[x]; break; }
+      return a || b; };
     seq.forEach((c, i) => {
       const t = times[i];
+      if (L[c.li].type === 'chords' && !timedNear(c.li)) { (keptRows[c.li] = keptRows[c.li] || []).push({ sym: c.sym, t, k: i, sim: aligned.chords[i].sim, margin: aligned.chords[i].margin, repeat: false, skipped: false, tapped: !!aligned.chords[i].tapped }); return; }
+      if (L[c.li].type === 'lyric' && !lineTimes[c.li]) { // no timing for this line: keep the chord where the chart had it
+        (untimedPlaced[c.li] = untimedPlaced[c.li] || []).push({ sym: c.sym, t, k: i, sim: aligned.chords[i].sim, margin: aligned.chords[i].margin, repeat: false, skipped: false, tapped: !!aligned.chords[i].tapped, fromChart: true, wi: c.wpos ?? 0 });
+        return;
+      }
       const info = { sym: c.sym, t, k: i, sim: aligned.chords[i].sim, margin: aligned.chords[i].margin, repeat: !!aligned.chords[i].repeat, skipped: !!aligned.chords[i].skipped, tapped: !!aligned.chords[i].tapped };
       let target = -1;
       for (let k = 0; k < lyricIdx.length; k++) {
@@ -517,15 +547,16 @@ const CT = (() => {
     let k = 0; const order = [];
     L.forEach((ln, i) => {
       if (ln.type === 'lyric') { if (lineTimes[i]) { order.push({ kind: 'lyric', li: i, k }); k++; } else order.push({ kind: 'lyricUntimed', li: i }); }
-      else if (ln.type === 'chords') { order.push({ kind: 'slot', k }); }
+      else if (ln.type === 'chords') { order.push({ kind: 'slot', k, li: i }); }
       else order.push({ kind: ln.type, li: i });
     });
     const usedGap = {};
     order.forEach((o, idx) => {
       if (o.kind === 'slot') {
+        if (keptRows[o.li]) { out.push({ type: 'chords', chords: keptRows[o.li] }); return; }
         const g = gaps[o.k];
         // fill: first slot for this k gets all chords unless more slots exist; split evenly by count
-        const slots = order.filter((x) => x.kind === 'slot' && x.k === o.k);
+        const slots = order.filter((x) => x.kind === 'slot' && x.k === o.k && !keptRows[x.li]);
         const si = slots.indexOf(o);
         if (g && g.length) {
           const per = Math.ceil(g.length / slots.length);
@@ -540,7 +571,7 @@ const CT = (() => {
         out.push({ type: 'lyric', li: o.li, text: L[o.li].text, words: L[o.li].words, chords: placed[o.li], bars: lineBars[o.li], start: lineTimes[o.li].start, end: lineTimes[o.li].end });
         return;
       }
-      if (o.kind === 'lyricUntimed') { out.push({ type: 'lyric', li: o.li, text: L[o.li].text, words: L[o.li].words, chords: [], untimed: true }); return; }
+      if (o.kind === 'lyricUntimed') { out.push({ type: 'lyric', li: o.li, text: L[o.li].text, words: L[o.li].words, chords: untimedPlaced[o.li] || [], untimed: true }); return; }
       if (o.kind === 'header') out.push({ type: 'header', text: L[o.li].text });
       if (o.kind === 'blank') out.push({ type: 'blank' });
     });
@@ -814,7 +845,44 @@ const CT = (() => {
     return { lines: res, matched, total: n };
   }
 
+  // short fingerprint of a lyric line (no text is stored), used to match timings to an edited chart
+  function lineKey(text) {
+    const s = text.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h.toString(16).padStart(8, '0');
+  }
+
+  // ---------- time a chart's chords from a recognized chord timeline (madmom) ----------
+  // heard: [[t0, t1, 'D'|'Dm'], ...]; lineTimes: { lineIdx: {start, end} }. Returns { k: time } for chords it could match.
+  function timeChordsFromHeard(chart, heard, lineTimes) {
+    const seq = chart.seq, L = chart.lines;
+    const isMin = (s) => /^[A-G][#b♯♭]?(m(?!aj)|min|-)/.test(s);
+    const H = heard.filter((h) => h[2] && h[2] !== 'N').map(([t0, t1, s]) => ({ t0, t1, s, c: parseChord(s) })).filter((h) => h.c);
+    const tri = (c) => new Set(c.w.map((v, i) => (v >= 0.79 ? i : -1)).filter((i) => i >= 0));
+    const sc0 = (sym, h) => { const A = parseChord(sym); if (!A) return -1; if (A.root === h.c.root && isMin(sym) === isMin(h.s)) return 2; if (A.root === h.c.root) return 1; let sh = 0; const tb = tri(h.c); tri(A).forEach((x) => { if (tb.has(x)) sh++; }); return sh >= 2 ? 0.2 : -1; };
+    const win = seq.map((c) => {
+      if (lineTimes[c.li]) return [lineTimes[c.li].start - 1.5, lineTimes[c.li].end + 1.0];
+      let lo = -1, hi = 1e9;
+      for (let li = c.li - 1; li >= 0; li--) if (lineTimes[li]) { lo = lineTimes[li].end - 0.5; break; }
+      for (let li = c.li + 1; li < L.length; li++) if (lineTimes[li]) { hi = lineTimes[li].start + 0.5; break; }
+      return [lo, hi];
+    });
+    const sc = (i, j) => (H[j].t0 < win[i][0] || H[j].t0 > win[i][1] ? -5 : sc0(seq[i].sym, H[j]));
+    const n = seq.length, m = H.length, G = -0.7;
+    if (!n || !m) return {};
+    const S = Array.from({ length: n + 1 }, () => new Float64Array(m + 1)), P = Array.from({ length: n + 1 }, () => new Uint8Array(m + 1));
+    for (let i = 1; i <= n; i++) { S[i][0] = i * G; P[i][0] = 1; }
+    for (let j = 1; j <= m; j++) { S[0][j] = j * G * 0.5; P[0][j] = 2; }
+    for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
+      const d = S[i - 1][j - 1] + sc(i - 1, j - 1), u = S[i - 1][j] + G, l = S[i][j - 1] + G * 0.5;
+      if (d >= u && d >= l) { S[i][j] = d; P[i][j] = 0; } else if (u >= l) { S[i][j] = u; P[i][j] = 1; } else { S[i][j] = l; P[i][j] = 2; }
+    }
+    const out = {}; let i = n, j = m;
+    while (i > 0 && j > 0) { const p = P[i][j]; if (p === 0) { if (sc(i - 1, j - 1) >= 1) out[i - 1] = H[j - 1].t0; i--; j--; } else if (p === 1) i--; else j--; }
+    return out;
+  }
+
   const NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
-  return { parseSubs, linesFromTranscript, findBars, describeTempo, hasPercussion, suggestRhythm, feelFeatures, parseChord, parseChart, countSyl, analyze, segments, align, place, toChordPro, toOverLyrics, NAMES, trackBeats };
+  return { timeChordsFromHeard, lineKey, parseSubs, linesFromTranscript, findBars, describeTempo, hasPercussion, suggestRhythm, feelFeatures, parseChord, parseChart, countSyl, analyze, segments, align, place, toChordPro, toOverLyrics, NAMES, trackBeats };
 })();
 if (typeof module !== 'undefined') module.exports = CT;

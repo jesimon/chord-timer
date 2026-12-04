@@ -659,26 +659,47 @@ function applyCodes(txt, opts = {}) {
 async function findClaudeData() {
   const sig = S.chart.seq.map((c) => c.sym).join(' ');
   const fits = (d) => d && d.id && d.nLines === S.order.length && d.nChords === S.chart.seq.length && (!d.sig || d.sig === sig);
+  // an edited chart (different chords, tidied spacing) can still use the line and word timings when its lyric lines match
+  const keys = S.order.map((li) => CT.lineKey(S.chart.lines[li].text));
+  const partly = (d) => { if (!d || !Array.isArray(d.lineKeys)) return null; let hit = 0; keys.forEach((k) => { if (d.lineKeys.includes(k)) hit++; }); return hit >= Math.max(3, keys.length * 0.6) ? d : null; };
+  const pick = (d) => (fits(d) ? d : partly(d) ? { ...d, partial: true } : null);
   let db = null; try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) {}
   if (db) {
-    try { const r = await db.doc('pending/latest').get(); const d = r && typeof r.data === 'function' ? r.data() : r && r.exists === false ? null : (r && r.data) || r; if (fits(d)) return d; } catch (e) {}
+    try { const r = await db.doc('pending/latest').get(); const d = r && typeof r.data === 'function' ? r.data() : r && r.exists === false ? null : (r && r.data) || r; const p = pick(d); if (p) return p; } catch (e) {}
   }
   try {
     const list = await (await fetch('data/index.json', { cache: 'no-store' })).json();
     for (const f of Array.isArray(list) ? list : []) {
       if (!/^[\w.-]+\.json$/.test(f)) continue;
-      try { const d = await (await fetch('data/' + f, { cache: 'no-store' })).json(); if (fits(d)) return d; } catch (e) {}
+      try { const d = await (await fetch('data/' + f, { cache: 'no-store' })).json(); const p = pick(d); if (p) return p; } catch (e) {}
     }
   } catch (e) {}
   return null;
 }
 async function claudeTimings() {
   if (!S.chart) return;
-  const d = await findClaudeData();
+  let d = await findClaudeData();
   if (!d) return;
+  if (d.partial) { // re-index the line and word timings onto this chart's lines; chord times and notes don't carry over
+    const keys = S.order.map((li) => CT.lineKey(S.chart.lines[li].text)), used = new Set();
+    const items = (code) => (typeof code === 'string' ? code.trim().split(/\s+/).slice(2) : []);
+    const L1 = items(d.ctl), W1 = items(d.ctw);
+    const map = keys.map((k) => { let j = d.lineKeys.findIndex((x, n) => x === k && !used.has(n)); if (j >= 0) used.add(j); return j; });
+    d = { ...d, id: d.id + '-' + keys.join('').slice(0, 24), ctl: d.ctl ? 'CTL1 n=' + keys.length + ' ' + map.map((j) => (j >= 0 && L1[j] ? L1[j] : '-')).join(' ') : null,
+      ctw: d.ctw ? 'CTW1 n=' + keys.length + ' ' + map.map((j) => (j >= 0 && W1[j] ? W1[j] : '-')).join(' ') : null, ctc: null, notes: [] };
+  }
+  // chord times: match this chart's chords against the chords recognized in the recording
+  const heardTimes = () => {
+    if (!Array.isArray(d.heard)) return null;
+    const lt = {}; S.order.forEach((li) => { if (S.taps[li]) lt[li] = { start: S.taps[li].start, end: S.taps[li].end ?? S.taps[li].start + 3 }; });
+    const t = CT.timeChordsFromHeard(S.chart, d.heard, lt), n = Object.keys(t).length;
+    return n ? 'CTC1 n=' + S.chart.seq.length + ' ' + S.chart.seq.map((_, k) => (t[k] != null ? t[k].toFixed(2) : '-')).join(' ') : null;
+  };
   S.notes = Array.isArray(d.notes) ? d.notes.filter((n) => n && typeof n.text === 'string') : [];
   if (store.get('appliedClaude') !== d.id) {
-    const msg = applyCodes([d.ctl, d.ctw, d.ctc, d.ctb].filter((x) => typeof x === 'string').join('\n'), { keepLines: true, prevCtc: typeof d.prevCtc === 'string' ? d.prevCtc : null });
+    let msg = applyCodes([d.ctl, d.ctw, d.ctb].filter((x) => typeof x === 'string').join('\n'), { keepLines: true });
+    const ctc = d.partial ? heardTimes() : d.ctc;
+    if (ctc) msg += ' ' + applyCodes(ctc, { prevCtc: !d.partial && typeof d.prevCtc === 'string' ? d.prevCtc : null });
     store.set('appliedClaude', d.id);
     $('astatus').textContent = 'Claude filled in the timings for this song. ' + msg + ' The finished chart is in step 3.';
     $('s3').scrollIntoView({ behavior: 'smooth', block: 'start' });
